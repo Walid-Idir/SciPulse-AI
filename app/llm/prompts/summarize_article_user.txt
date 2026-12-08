@@ -1,0 +1,10 @@
+Analyse l'article scientifique suivant et renvoie son résumé structuré au format JSON strict :
+
+- Identifiant : {article_id}
+- Titre : {titre}
+- Auteurs : {auteurs}
+- Année : {annee}
+- Source : {source}
+- Mots-clés initiaux : {mots_cles}
+- Abstract :
+{abstract}
