@@ -1,0 +1,35 @@
+# Environnements Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Secrets & configuration locale
+.env
+
+# Données locales (SQLite, ChromaDB, MLflow, exports)
+data/*.db
+data/*.sqlite
+data/chroma/
+data/mlruns/
+mlruns/
+*.db
+
+# Tests & outils
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# IDE
+.vscode/
+.idea/
+
+# Frontend Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env*.local
