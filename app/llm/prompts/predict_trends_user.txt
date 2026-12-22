@@ -1,0 +1,16 @@
+Domaine analysé : {domaine}
+Question de prospective : {question}
+
+=== 1. IDENTIFIANTS D'ARTICLES AUTORISÉS (NE CITE RIEN EN DEHORS DE CETTE LISTE) ===
+{allowed_ids}
+
+=== 2. STATISTIQUES QUANTITATIVES DU CORPUS ===
+{stats_block}
+
+=== 3. SYNTHÈSES PAR THÈME (CLUSTERS) ===
+{clusters_block}
+
+=== 4. EXTRAITS LES PLUS PERTINENTS RÉCUPÉRÉS VIA CHROMADB (RAG) ===
+{rag_docs_block}
+
+Produis maintenant le rapport JSON prédictif strictement sourcé avec les `[article_id]` ci-dessus.
