@@ -1,0 +1,5 @@
+Voici les {nb_articles} articles regroupés dans le cluster #{cluster_id} (répartition par année : {repartition_annees}) :
+
+{articles_bloc}
+
+Produis le JSON structuré (`nom_theme`, `synthese`, `mots_cles`) synthétisant ce thème en citant les identifiants d'articles `[id]`.
