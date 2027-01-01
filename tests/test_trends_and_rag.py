@@ -260,3 +260,16 @@ def test_microservices_phase4_trends_and_markdown_export(tmp_path: Path) -> None
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
     assert pdf_resp.content.startswith(b"%PDF")
+
+    # Analyse ciblée par sélection manuelle d'article_ids
+    targeted_resp = client.post(
+        "/api/trends/analyze",
+        json={
+            "domaine": "LLM agents",
+            "question": "Focus sélection ?",
+            "article_ids": ["arxiv:2601.00001"],
+        },
+    )
+    assert targeted_resp.status_code == 200
+    assert targeted_resp.json()["stats_quantitatives"]["total_articles"] == 1
+    assert targeted_resp.json()["citations_verifiees"] == ["arxiv:2601.00001"]

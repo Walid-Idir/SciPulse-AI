@@ -26,9 +26,11 @@ interface ThemesPanelProps {
   clusteringResult: ClusteringResult | null;
   items: ArticleWithSummary[];
   totalDb: number;
+  selectedArticleIds: string[];
   analyzing: boolean;
   onAnalyze: (nClusters: number | null) => void;
   onSelectArticle: (articleId: string) => void;
+  onClearSelection: () => void;
 }
 
 const CLUSTER_ACCENTS = [
@@ -132,9 +134,11 @@ export function ThemesPanel({
   clusteringResult,
   items,
   totalDb,
+  selectedArticleIds,
   analyzing,
   onAnalyze,
   onSelectArticle,
+  onClearSelection,
 }: ThemesPanelProps) {
   const [nClustersOption, setNClustersOption] = useState<string>("auto");
   const [semanticQuery, setSemanticQuery] = useState("");
@@ -200,6 +204,20 @@ export function ThemesPanel({
                 "paraphrase-multilingual-MiniLM-L12-v2"}
             </span>
           </div>
+          {selectedArticleIds.length > 0 && (
+            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] text-indigo-200">
+              <span>
+                Périmètre ciblé : <strong>{selectedArticleIds.length}</strong> article(s) sélectionné(s)
+              </span>
+              <button
+                type="button"
+                onClick={onClearSelection}
+                className="underline decoration-indigo-400/60 underline-offset-2 hover:text-white"
+              >
+                Utiliser tout le corpus ({totalDb})
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

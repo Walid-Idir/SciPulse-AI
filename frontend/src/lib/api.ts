@@ -195,11 +195,15 @@ export function fetchThemes(): Promise<ClusteringResult> {
 }
 
 export function analyzeThemes(
-  nClusters: number | null = null
+  nClusters: number | null = null,
+  articleIds?: string[]
 ): Promise<ClusteringResult> {
   return request<ClusteringResult>("/api/themes/analyze", {
     method: "POST",
-    body: JSON.stringify({ n_clusters: nClusters }),
+    body: JSON.stringify({
+      n_clusters: nClusters,
+      article_ids: articleIds && articleIds.length > 0 ? articleIds : undefined,
+    }),
   });
 }
 
@@ -219,6 +223,7 @@ export function analyzeTrends(payload: {
   domaine: string;
   question: string;
   top_k?: number;
+  article_ids?: string[];
 }): Promise<TrendReport> {
   return request<TrendReport>("/api/trends/analyze", {
     method: "POST",

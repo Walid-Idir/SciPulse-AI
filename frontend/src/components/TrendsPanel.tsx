@@ -27,10 +27,13 @@ interface TrendsPanelProps {
   report: TrendReport | null;
   defaultDomain: string;
   items: ArticleWithSummary[];
+  totalDb: number;
+  selectedArticleIds: string[];
   hasClusters: boolean;
   analyzing: boolean;
   onAnalyze: (domaine: string, question: string) => void;
   onSelectArticle: (articleId: string) => void;
+  onClearSelection: () => void;
 }
 
 const LINE_COLORS = ["#818cf8", "#38bdf8", "#34d399", "#fbbf24", "#fb7185", "#c084fc"];
@@ -247,10 +250,13 @@ export function TrendsPanel({
   report,
   defaultDomain,
   items,
+  totalDb,
+  selectedArticleIds,
   hasClusters,
   analyzing,
   onAnalyze,
   onSelectArticle,
+  onClearSelection,
 }: TrendsPanelProps) {
   const [question, setQuestion] = useState(
     "Vers quoi tend le domaine dans les 1 à 3 prochaines années ?"
@@ -324,6 +330,31 @@ export function TrendsPanel({
           )}
         </div>
 
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-2 text-xs">
+          {selectedArticleIds.length > 0 ? (
+            <>
+              <span className="text-indigo-200">
+                Sélection ciblée :{" "}
+                <strong className="font-semibold">
+                  {selectedArticleIds.length} article(s)
+                </strong>{" "}
+                choisi(s) sur {totalDb}
+              </span>
+              <button
+                type="button"
+                onClick={onClearSelection}
+                className="text-[11px] font-medium text-zinc-400 underline underline-offset-2 transition hover:text-zinc-100"
+              >
+                Tout inclure ({totalDb})
+              </button>
+            </>
+          ) : (
+            <span className="text-zinc-400">
+              Périmètre actuel : <strong className="text-zinc-200">tout le corpus ({totalDb} articles)</strong> — cochez des articles dans <em>Articles &amp; Résumés</em> pour cibler votre analyse.
+            </span>
+          )}
+        </div>
+
         <div className="flex flex-wrap gap-2.5">
           <input
             type="text"
@@ -334,7 +365,7 @@ export function TrendsPanel({
           />
           <button
             type="button"
-            disabled={analyzing || !hasClusters}
+            disabled={analyzing || (!hasClusters && selectedArticleIds.length === 0)}
             onClick={() => onAnalyze(defaultDomain || "Veille scientifique", question)}
             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-emerald-600/20 transition hover:from-emerald-500 hover:to-teal-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -343,13 +374,17 @@ export function TrendsPanel({
             ) : (
               <Sparkles className="h-3.5 w-3.5" />
             )}
-            {analyzing ? "Analyse RAG en cours..." : "Prédire les tendances (RAG)"}
+            {analyzing
+              ? "Analyse RAG en cours..."
+              : selectedArticleIds.length > 0
+                ? `Prédire sur ${selectedArticleIds.length} article(s)`
+                : "Prédire les tendances (RAG)"}
           </button>
         </div>
 
-        {!hasClusters && (
+        {!hasClusters && selectedArticleIds.length === 0 && (
           <p className="text-xs text-amber-300/90">
-            Lance d&apos;abord le clustering dans l&apos;onglet <strong>Thèmes &amp; ChromaDB</strong> pour activer l&apos;analyse de tendances.
+            Lance d&apos;abord le clustering dans l&apos;onglet <strong>Thèmes &amp; ChromaDB</strong> (ou sélectionne des articles) pour activer l&apos;analyse de tendances.
           </p>
         )}
       </div>

@@ -99,6 +99,7 @@ export default function DashboardPage() {
   const [loadingList, setLoadingList] = useState(true);
   const [summarizingId, setSummarizingId] = useState<string | null>(null);
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
+  const [selectedForAnalysis, setSelectedForAnalysis] = useState<string[]>([]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [banner, setBanner] = useState<FeedbackBanner | null>(null);
@@ -268,7 +269,9 @@ export default function DashboardPage() {
     setBanner(null);
     setStage("clustering");
     try {
-      const res = await analyzeThemes(nClusters);
+      const targetIds =
+        selectedForAnalysis.length > 0 ? selectedForAnalysis : undefined;
+      const res = await analyzeThemes(nClusters, targetIds);
       setClusteringResult(res);
       setStage("done");
       setBanner({
@@ -289,7 +292,13 @@ export default function DashboardPage() {
     setBanner(null);
     setAnalyzingTrends(true);
     try {
-      const res = await analyzeTrends({ domaine, question, top_k: 8 });
+      const res = await analyzeTrends({
+        domaine,
+        question,
+        top_k: 8,
+        article_ids:
+          selectedForAnalysis.length > 0 ? selectedForAnalysis : undefined,
+      });
       setTrendReport(res);
       setBanner({
         kind: "success",
@@ -312,6 +321,7 @@ export default function DashboardPage() {
     try {
       const res = await clearArticles();
       setSelectedArticleId(null);
+      setSelectedForAnalysis([]);
       setConfirmClear(false);
       setStage("idle");
       await loadState();
@@ -378,6 +388,34 @@ export default function DashboardPage() {
     () => items.find((it) => it.article.id === selectedArticleId) ?? null,
     [items, selectedArticleId]
   );
+
+  const selectedSet = useMemo(
+    () => new Set(selectedForAnalysis),
+    [selectedForAnalysis]
+  );
+
+  const allFilteredSelected =
+    filteredItems.length > 0 &&
+    filteredItems.every((it) => selectedSet.has(it.article.id));
+
+  const toggleSelectForAnalysis = (articleId: string) => {
+    setSelectedForAnalysis((prev) =>
+      prev.includes(articleId)
+        ? prev.filter((id) => id !== articleId)
+        : [...prev, articleId]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (allFilteredSelected) {
+      const filteredIds = new Set(filteredItems.map((it) => it.article.id));
+      setSelectedForAnalysis((prev) => prev.filter((id) => !filteredIds.has(id)));
+    } else {
+      const merged = new Set(selectedForAnalysis);
+      filteredItems.forEach((it) => merged.add(it.article.id));
+      setSelectedForAnalysis(Array.from(merged));
+    }
+  };
 
   const coveragePct = totalDb > 0 ? Math.round((totalSummaries / totalDb) * 100) : 0;
   const isBusy =
@@ -720,107 +758,177 @@ export default function DashboardPage() {
                   </p>
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111114]">
-                  <div className="divide-y divide-white/[0.06]">
-                    {filteredItems.map(({ article, summary }) => {
-                      const isRowSummarizing = summarizingId === article.id;
-                      return (
-                        <div
-                          key={article.id}
-                          onClick={() => setSelectedArticleId(article.id)}
-                          className="group flex cursor-pointer flex-col gap-3 px-5 py-4 transition hover:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between"
-                        >
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                                  article.source === "arxiv"
-                                    ? "bg-amber-500/15 text-amber-300"
-                                    : article.source === "semantic_scholar"
-                                      ? "bg-violet-500/15 text-violet-300"
-                                      : article.source === "ieee"
-                                        ? "bg-emerald-500/15 text-emerald-300"
-                                        : "bg-sky-500/15 text-sky-300"
-                                }`}
+                <div className="space-y-3">
+                  {/* Barre de sélection pour cibler Thèmes & Tendances */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111114] px-4 py-2.5">
+                    <label className="inline-flex cursor-pointer items-center gap-2.5 text-xs font-medium text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        onChange={toggleSelectAllFiltered}
+                        className="h-4 w-4 cursor-pointer rounded border-white/20 bg-white/5 accent-indigo-600"
+                      />
+                      <span>
+                        {allFilteredSelected
+                          ? `Tout désélectionner (${filteredItems.length})`
+                          : `Tout sélectionner (${filteredItems.length})`}
+                      </span>
+                    </label>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {selectedForAnalysis.length > 0 ? (
+                        <>
+                          <span className="rounded-lg bg-indigo-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-300">
+                            {selectedForAnalysis.length} sélectionné(s)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedForAnalysis([])}
+                            className="rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
+                          >
+                            Effacer
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab("trends")}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:from-emerald-500 hover:to-teal-500"
+                          >
+                            <TrendingUp className="h-3.5 w-3.5" />
+                            Analyser en Tendances ({selectedForAnalysis.length})
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-zinc-500">
+                          Cochez les articles à inclure dans l&apos;analyse des tendances
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111114]">
+                    <div className="divide-y divide-white/[0.06]">
+                      {filteredItems.map(({ article, summary }) => {
+                        const isRowSummarizing = summarizingId === article.id;
+                        const isChecked = selectedSet.has(article.id);
+                        return (
+                          <div
+                            key={article.id}
+                            onClick={() => setSelectedArticleId(article.id)}
+                            className={`group flex cursor-pointer flex-col gap-3 px-5 py-4 transition sm:flex-row sm:items-center sm:justify-between ${
+                              isChecked
+                                ? "bg-indigo-500/[0.07] hover:bg-indigo-500/[0.11]"
+                                : "hover:bg-white/[0.03]"
+                            }`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                              <div
+                                className="pt-1"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                {article.source === "semantic_scholar"
-                                  ? "semantic scholar"
-                                  : article.source}
-                              </span>
-                              <span className="font-mono text-xs text-zinc-400">
-                                {article.annee}
-                              </span>
-                              <span className="text-xs text-zinc-600">·</span>
-                              <span className="truncate text-xs text-zinc-400">
-                                {article.auteurs.slice(0, 3).join(", ")}
-                                {article.auteurs.length > 3 ? " et al." : ""}
-                              </span>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() =>
+                                    toggleSelectForAnalysis(article.id)
+                                  }
+                                  aria-label={`Sélectionner ${article.titre}`}
+                                  className="h-4 w-4 cursor-pointer rounded border-white/20 bg-white/5 accent-indigo-600"
+                                />
+                              </div>
+
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                                      article.source === "arxiv"
+                                        ? "bg-amber-500/15 text-amber-300"
+                                        : article.source === "semantic_scholar"
+                                          ? "bg-violet-500/15 text-violet-300"
+                                          : article.source === "ieee"
+                                            ? "bg-emerald-500/15 text-emerald-300"
+                                            : "bg-sky-500/15 text-sky-300"
+                                    }`}
+                                  >
+                                    {article.source === "semantic_scholar"
+                                      ? "semantic scholar"
+                                      : article.source}
+                                  </span>
+                                  <span className="font-mono text-xs text-zinc-400">
+                                    {article.annee}
+                                  </span>
+                                  <span className="text-xs text-zinc-600">·</span>
+                                  <span className="truncate text-xs text-zinc-400">
+                                    {article.auteurs.slice(0, 3).join(", ")}
+                                    {article.auteurs.length > 3 ? " et al." : ""}
+                                  </span>
+                                </div>
+
+                                <h3 className="text-sm font-semibold text-zinc-100 transition group-hover:text-indigo-300">
+                                  {article.titre}
+                                </h3>
+
+                                {summary ? (
+                                  <p className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
+                                    <span className="font-medium text-indigo-300">
+                                      Contribution :{" "}
+                                    </span>
+                                    {summary.contribution_principale}
+                                  </p>
+                                ) : (
+                                  <p className="line-clamp-1 text-xs text-zinc-500">
+                                    {article.abstract || "Abstract indisponible."}
+                                  </p>
+                                )}
+                              </div>
                             </div>
 
-                            <h3 className="text-sm font-semibold text-zinc-100 transition group-hover:text-indigo-300">
-                              {article.titre}
-                            </h3>
+                            <div
+                              className="flex shrink-0 items-center gap-2"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {summary ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedArticleId(article.id)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Voir résumé
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isRowSummarizing}
+                                  onClick={() =>
+                                    void handleSummarizeSingle(article.id, false)
+                                  }
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25 disabled:opacity-50"
+                                >
+                                  {isRowSummarizing ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                  )}
+                                  Résumer
+                                </button>
+                              )}
 
-                            {summary ? (
-                              <p className="line-clamp-2 text-xs leading-relaxed text-zinc-400">
-                                <span className="font-medium text-indigo-300">
-                                  Contribution :{" "}
-                                </span>
-                                {summary.contribution_principale}
-                              </p>
-                            ) : (
-                              <p className="line-clamp-1 text-xs text-zinc-500">
-                                {article.abstract || "Abstract indisponible."}
-                              </p>
-                            )}
+                              {article.url && (
+                                <a
+                                  href={article.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2 text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
+                                  title="Ouvrir l'article"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                            </div>
                           </div>
-
-                          <div
-                            className="flex shrink-0 items-center gap-2"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {summary ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedArticleId(article.id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" />
-                                Voir résumé
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isRowSummarizing}
-                                onClick={() =>
-                                  void handleSummarizeSingle(article.id, false)
-                                }
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25 disabled:opacity-50"
-                              >
-                                {isRowSummarizing ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Sparkles className="h-3.5 w-3.5" />
-                                )}
-                                Résumer
-                              </button>
-                            )}
-
-                            {article.url && (
-                              <a
-                                href={article.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-2 text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
-                                title="Ouvrir l'article"
-                              >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}
@@ -948,9 +1056,11 @@ export default function DashboardPage() {
               clusteringResult={clusteringResult}
               items={items}
               totalDb={totalDb}
+              selectedArticleIds={selectedForAnalysis}
               analyzing={stage === "clustering"}
               onAnalyze={(k) => void handleAnalyzeThemes(k)}
               onSelectArticle={(id) => setSelectedArticleId(id)}
+              onClearSelection={() => setSelectedForAnalysis([])}
             />
           )}
 
@@ -959,10 +1069,13 @@ export default function DashboardPage() {
               report={trendReport}
               defaultDomain={query}
               items={items}
+              totalDb={totalDb}
+              selectedArticleIds={selectedForAnalysis}
               hasClusters={(clusteringResult?.clusters.length ?? 0) > 0}
               analyzing={analyzingTrends}
               onAnalyze={(dom, q) => void handleAnalyzeTrends(dom, q)}
               onSelectArticle={(id) => setSelectedArticleId(id)}
+              onClearSelection={() => setSelectedForAnalysis([])}
             />
           )}
         </div>

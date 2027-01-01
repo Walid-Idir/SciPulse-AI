@@ -122,6 +122,7 @@ class AnalyzeThemesRequest(BaseModel):
     """Paramètres d'indexation ChromaDB et de clustering thématique."""
 
     n_clusters: Optional[int] = Field(default=None, ge=1, le=12)
+    article_ids: Optional[list[str]] = None
 
 
 class AnalyzeTrendsRequest(BaseModel):
@@ -133,6 +134,7 @@ class AnalyzeTrendsRequest(BaseModel):
         min_length=1,
     )
     top_k: int = Field(default=8, ge=1, le=20)
+    article_ids: Optional[list[str]] = None
 
 
 def _get_settings() -> Settings:
@@ -602,6 +604,15 @@ def create_gestion_app(
                 detail="Aucun article en base. Lancez d'abord une collecte.",
             )
 
+        if payload.article_ids:
+            wanted = set(payload.article_ids)
+            articles = [art for art in articles if art.id in wanted]
+            if not articles:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Aucun des articles sélectionnés n'a été trouvé en base.",
+                )
+
         summaries_by_id = {s.article_id: s for s in summary_repo.list_summaries()}
         embedder = _get_embedder(settings)
         started = time.perf_counter()
@@ -703,14 +714,67 @@ def create_gestion_app(
         settings: Settings = Depends(settings_provider),
     ) -> TrendReport:
         """Phase 4 : Analyse quantitative + RAG ChromaDB + prédictions sourcées via `analyse`."""
-        articles = article_repo.list_articles()
-        if not articles:
+        all_articles = article_repo.list_articles()
+        if not all_articles:
             raise HTTPException(
                 status_code=400,
                 detail="Aucun article en base. Lancez d'abord une collecte.",
             )
 
-        clusters = cluster_repo.list_clusters()
+        selected_ids: Optional[set[str]] = None
+        if payload.article_ids:
+            selected_ids = set(payload.article_ids)
+            articles = [art for art in all_articles if art.id in selected_ids]
+            if not articles:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Aucun des articles sélectionnés n'a été trouvé en base.",
+                )
+        else:
+            articles = all_articles
+
+        raw_clusters = cluster_repo.list_clusters()
+        summaries_by_id = {s.article_id: s for s in summary_repo.list_summaries()}
+
+        if selected_ids is not None:
+            articles_by_id = {art.id: art for art in articles}
+            filtered_clusters: list[ThemeCluster] = []
+            covered_ids: set[str] = set()
+            for cl in raw_clusters:
+                kept_ids = [aid for aid in cl.article_ids if aid in selected_ids]
+                if not kept_ids:
+                    continue
+                covered_ids.update(kept_ids)
+                by_year: dict[int, int] = {}
+                for aid in kept_ids:
+                    yr = articles_by_id[aid].annee
+                    by_year[yr] = by_year.get(yr, 0) + 1
+                filtered_clusters.append(
+                    cl.model_copy(
+                        update={
+                            "article_ids": kept_ids,
+                            "nb_articles": len(kept_ids),
+                            "articles_par_annee": dict(sorted(by_year.items())),
+                        }
+                    )
+                )
+
+            uncovered_articles = [art for art in articles if art.id not in covered_ids]
+            if uncovered_articles:
+                next_cid = (
+                    max((c.cluster_id for c in filtered_clusters), default=-1) + 1
+                )
+                filtered_clusters.append(
+                    fallback_cluster_synthesis(
+                        cluster_id=next_cid,
+                        articles=uncovered_articles,
+                        summaries_by_id=summaries_by_id,
+                    )
+                )
+            clusters = filtered_clusters
+        else:
+            clusters = raw_clusters
+
         if not clusters:
             raise HTTPException(
                 status_code=400,
@@ -721,10 +785,19 @@ def create_gestion_app(
         started = time.perf_counter()
         stats = trend_analyzer.analyze(articles, clusters)
 
-        # 2. Récupération sémantique RAG dans ChromaDB
+        # 2. Récupération sémantique RAG dans ChromaDB (restreinte aux articles sélectionnés si filtré)
         embedder = _get_embedder(settings)
+        if embedder.count() == 0 and selected_ids is not None:
+            embedder.index_articles(articles, summaries_by_id)
         rag_query = f"{payload.domaine} — {payload.question}"
-        rag_hits = embedder.search_similar(rag_query, n_results=payload.top_k)
+        if selected_ids is not None:
+            search_limit = max(payload.top_k, len(all_articles))
+            raw_hits = embedder.search_similar(rag_query, n_results=search_limit)
+            rag_hits = [
+                h for h in raw_hits if h.get("article_id") in selected_ids
+            ][: payload.top_k]
+        else:
+            rag_hits = embedder.search_similar(rag_query, n_results=payload.top_k)
 
         # 3. Génération prédictive sourcée via microservice `analyse` (HTTPX + aiobreaker)
         try:
