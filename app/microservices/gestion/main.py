@@ -14,7 +14,7 @@ import socket
 import time
 from typing import Callable, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -593,6 +593,7 @@ def create_gestion_app(
     @application.post("/api/themes/analyze", response_model=ClusteringResult)
     async def analyze_themes(
         payload: AnalyzeThemesRequest,
+        background_tasks: BackgroundTasks,
         _: UserPublic = Depends(require_current_user),
         settings: Settings = Depends(settings_provider),
     ) -> ClusteringResult:
@@ -677,15 +678,17 @@ def create_gestion_app(
             methode_clustering="kmeans",
             embedding_model=embedder.model_name,
         )
-        tracker.log_clustering_run(
+        duration_s = time.perf_counter() - started
+        record_clustering_metrics(len(result.clusters), silhouette)
+        background_tasks.add_task(
+            tracker.log_clustering_run,
             result,
             requested_k=payload.n_clusters,
             silhouette=silhouette,
-            duration_seconds=time.perf_counter() - started,
+            duration_seconds=duration_s,
             llm_provider=settings.llm_provider,
             llm_model=settings.llm_model,
         )
-        record_clustering_metrics(len(result.clusters), silhouette)
         return result
 
     @application.get("/api/search/semantic")
@@ -710,6 +713,7 @@ def create_gestion_app(
     @application.post("/api/trends/analyze", response_model=TrendReport)
     async def analyze_trends(
         payload: AnalyzeTrendsRequest,
+        background_tasks: BackgroundTasks,
         _: UserPublic = Depends(require_current_user),
         settings: Settings = Depends(settings_provider),
     ) -> TrendReport:
@@ -785,19 +789,46 @@ def create_gestion_app(
         started = time.perf_counter()
         stats = trend_analyzer.analyze(articles, clusters)
 
-        # 2. Récupération sémantique RAG dans ChromaDB (restreinte aux articles sélectionnés si filtré)
-        embedder = _get_embedder(settings)
-        if embedder.count() == 0 and selected_ids is not None:
-            embedder.index_articles(articles, summaries_by_id)
-        rag_query = f"{payload.domaine} — {payload.question}"
-        if selected_ids is not None:
-            search_limit = max(payload.top_k, len(all_articles))
-            raw_hits = embedder.search_similar(rag_query, n_results=search_limit)
-            rag_hits = [
-                h for h in raw_hits if h.get("article_id") in selected_ids
-            ][: payload.top_k]
+        # 2. Récupération sémantique RAG (voie rapide directe si <= top_k articles sélectionnés)
+        if selected_ids is not None and len(articles) <= payload.top_k:
+            rag_hits = []
+            for art in articles:
+                summary = summaries_by_id.get(art.id)
+                if summary is not None:
+                    doc_text = (
+                        f"Titre: {art.titre}\n"
+                        f"Problème: {summary.probleme}\n"
+                        f"Méthode: {summary.methode}\n"
+                        f"Résultats: {summary.resultats}\n"
+                        f"Contribution: {summary.contribution_principale}"
+                    )
+                else:
+                    doc_text = f"Titre: {art.titre}\nAbstract: {art.abstract}"
+                rag_hits.append(
+                    {
+                        "article_id": art.id,
+                        "document": doc_text,
+                        "score": 1.0,
+                        "metadata": {
+                            "titre": art.titre,
+                            "annee": art.annee,
+                            "source": art.source,
+                        },
+                    }
+                )
         else:
-            rag_hits = embedder.search_similar(rag_query, n_results=payload.top_k)
+            embedder = _get_embedder(settings)
+            if embedder.count() == 0 and selected_ids is not None:
+                embedder.index_articles(articles, summaries_by_id)
+            rag_query = f"{payload.domaine} — {payload.question}"
+            if selected_ids is not None:
+                search_limit = max(payload.top_k, len(all_articles))
+                raw_hits = embedder.search_similar(rag_query, n_results=search_limit)
+                rag_hits = [
+                    h for h in raw_hits if h.get("article_id") in selected_ids
+                ][: payload.top_k]
+            else:
+                rag_hits = embedder.search_similar(rag_query, n_results=payload.top_k)
 
         # 3. Génération prédictive sourcée via microservice `analyse` (HTTPX + aiobreaker)
         try:
@@ -827,15 +858,17 @@ def create_gestion_app(
             )
 
         trend_repo.save_report(report)
-        tracker.log_rag_trends_run(
-            report,
-            top_k=payload.top_k,
-            duration_seconds=time.perf_counter() - started,
-            llm_provider=settings.llm_provider,
-        )
+        duration_s = time.perf_counter() - started
         record_rag_metrics(
             verified_citations=len(report.citations_verifiees),
             removed_citations=len(report.citations_hors_corpus_filtrees),
+        )
+        background_tasks.add_task(
+            tracker.log_rag_trends_run,
+            report,
+            top_k=payload.top_k,
+            duration_seconds=duration_s,
+            llm_provider=settings.llm_provider,
         )
         return report
 

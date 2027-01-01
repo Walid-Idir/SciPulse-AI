@@ -43,8 +43,11 @@ services:
       INTER_SERVICE_TIMEOUT_SECONDS: "45"
       CIRCUIT_BREAKER_FAIL_MAX: "3"
       CIRCUIT_BREAKER_RESET_SECONDS: "30"
+      GIT_PYTHON_REFRESH: quiet
+      HF_HOME: /root/.cache/huggingface
     volumes:
       - ./data:/app/data
+      - hf_cache:/root/.cache/huggingface
     depends_on:
       - auth
       - collecte
@@ -220,6 +223,7 @@ services:
       - scipulse-net
 
 volumes:
+  hf_cache:
   prometheus_data:
   grafana_data:
 
