@@ -16,6 +16,13 @@ scrape_configs:
         labels:
           service: "gestion"
 
+  - job_name: "scipulse-auth-local"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8003"]
+        labels:
+          service: "auth"
+
   - job_name: "scipulse-collecte-local"
     metrics_path: /metrics
     static_configs:

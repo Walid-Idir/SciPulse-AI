@@ -18,11 +18,14 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import httpx
 from pydantic import BaseModel, Field
 
 from app.collectors import get_available_source_names
 from app.config import Settings
+from app.microservices.auth.main import create_auth_app
 from app.microservices.http_client import (
+    InterServiceClientError,
     InterServiceError,
     ResilientServiceClient,
     ServiceCircuitOpenError,
@@ -43,18 +46,11 @@ from app.models import (
     TrendReport,
     TrendReportRepository,
     UserPublic,
-    UserRepository,
     create_db_engine,
     create_session_factory,
     init_db,
 )
-from app.services.auth import (
-    AuthError,
-    create_access_token,
-    decode_access_token,
-    hash_password,
-    verify_password,
-)
+from app.services.auth import AuthError, decode_access_token
 from app.services.clustering import (
     compute_clustering_silhouette,
     fallback_cluster_synthesis,
@@ -163,6 +159,7 @@ def _is_llm_key_configured(settings: Settings) -> bool:
 def create_gestion_app(
     *,
     settings_provider: Callable[[], Settings] = _get_settings,
+    auth_client: Optional[ResilientServiceClient] = None,
     collecte_client: Optional[ResilientServiceClient] = None,
     analyse_client: Optional[ResilientServiceClient] = None,
     embedder_service: Optional[EmbedderService] = None,
@@ -201,7 +198,6 @@ def create_gestion_app(
     summary_repo = SummaryRepository(session_factory)
     cluster_repo = ClusterRepository(session_factory)
     trend_repo = TrendReportRepository(session_factory)
-    user_repo = UserRepository(session_factory)
     update_db_counts(article_repo.count(), summary_repo.count())
     trend_analyzer = TrendAnalyzerService()
     tracker = mlflow_tracker or MLflowTrackerService(
@@ -218,7 +214,7 @@ def create_gestion_app(
         credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
         settings: Settings = Depends(settings_provider),
     ) -> UserPublic:
-        """Dépendance FastAPI vérifiant le jeton Bearer JWT sur chaque route protégée."""
+        """Validation stateless du jeton Bearer JWT émis par le microservice `auth`."""
         if credentials is None or not credentials.credentials:
             raise HTTPException(
                 status_code=401,
@@ -228,6 +224,11 @@ def create_gestion_app(
         try:
             payload = decode_access_token(credentials.credentials, settings)
             user_id = int(payload["sub"])
+            email = str(payload.get("email") or "")
+            full_name = str(payload.get("name") or "")
+            role = str(payload.get("role") or "researcher")
+            if not email:
+                raise AuthError("Jeton JWT incomplet (claim 'email' manquant).")
         except (AuthError, ValueError) as exc:
             raise HTTPException(
                 status_code=401,
@@ -235,14 +236,7 @@ def create_gestion_app(
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
-        user_row = user_repo.get_by_id(user_id)
-        if user_row is None:
-            raise HTTPException(
-                status_code=401,
-                detail="Utilisateur introuvable ou compte supprimé.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        return user_repo.to_public(user_row)
+        return UserPublic(id=user_id, email=email, full_name=full_name, role=role)
 
     def _get_embedder(settings: Settings) -> EmbedderService:
         if embedder_holder["instance"] is None:
@@ -253,6 +247,32 @@ def create_gestion_app(
         return embedder_holder["instance"]
 
     # Clients inter-services persistants (conservent l'état des circuit breakers aiobreaker)
+    if auth_client is not None:
+        svc_auth = auth_client
+    elif initial_settings.database_url == "sqlite:///:memory:":
+        # En tests unitaires in-memory, câble automatiquement un microservice `auth` ASGI isolé
+        in_memory_auth_app = create_auth_app(
+            settings_provider=lambda: settings_provider().model_copy(
+                update={"auth_database_url": "sqlite:///:memory:"}
+            )
+        )
+        svc_auth = ResilientServiceClient(
+            service_name="auth",
+            base_url="http://auth:8003",
+            timeout_seconds=initial_settings.inter_service_timeout_seconds,
+            fail_max=initial_settings.circuit_breaker_fail_max,
+            reset_timeout_seconds=initial_settings.circuit_breaker_reset_seconds,
+            transport=httpx.ASGITransport(app=in_memory_auth_app),
+        )
+    else:
+        svc_auth = ResilientServiceClient(
+            service_name="auth",
+            base_url=initial_settings.auth_service_url,
+            timeout_seconds=initial_settings.inter_service_timeout_seconds,
+            fail_max=initial_settings.circuit_breaker_fail_max,
+            reset_timeout_seconds=initial_settings.circuit_breaker_reset_seconds,
+        )
+
     svc_collecte = collecte_client or ResilientServiceClient(
         service_name="collecte",
         base_url=initial_settings.collecte_service_url,
@@ -283,50 +303,41 @@ def create_gestion_app(
         }
 
     # -----------------------------------------------------------------------
-    # Authentification JWT (Inscription / Connexion / Profil courant)
+    # Relais vers le microservice dédié `auth` (en prod Traefik route /api/auth directement)
     # -----------------------------------------------------------------------
 
     @application.post("/api/auth/register", response_model=AuthResponse, status_code=201)
-    def register(
-        payload: RegisterRequest,
-        settings: Settings = Depends(settings_provider),
-    ) -> AuthResponse:
-        """Crée un nouveau compte chercheur (mot de passe haché bcrypt) et émet un JWT."""
-        if user_repo.get_by_email(payload.email) is not None:
-            raise HTTPException(
-                status_code=409,
-                detail="Un compte existe déjà avec cette adresse e-mail.",
-            )
-        role = "admin" if user_repo.count() == 0 else "researcher"
-        user = user_repo.create_user(
-            email=payload.email,
-            full_name=payload.full_name,
-            password_hash=hash_password(payload.password),
-            role=role,
-        )
-        token, expires_in = create_access_token(user, settings)
-        return AuthResponse(access_token=token, expires_in=expires_in, user=user)
+    async def register(payload: RegisterRequest) -> AuthResponse:
+        """Délègue l'inscription au microservice `auth` via HTTPX + aiobreaker."""
+        try:
+            data, _ = await svc_auth.post_json("/internal/register", payload.model_dump())
+            return AuthResponse(**data)
+        except InterServiceClientError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        except ServiceCircuitOpenError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except InterServiceError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @application.post("/api/auth/login", response_model=AuthResponse)
-    def login(
-        payload: LoginRequest,
-        settings: Settings = Depends(settings_provider),
-    ) -> AuthResponse:
-        """Vérifie les identifiants (bcrypt) et retourne un jeton Bearer JWT."""
-        user_row = user_repo.get_by_email(payload.email)
-        if user_row is None or not verify_password(payload.password, user_row.password_hash):
+    async def login(payload: LoginRequest) -> AuthResponse:
+        """Délègue la connexion au microservice `auth` via HTTPX + aiobreaker."""
+        try:
+            data, _ = await svc_auth.post_json("/internal/login", payload.model_dump())
+            return AuthResponse(**data)
+        except InterServiceClientError as exc:
+            headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
             raise HTTPException(
-                status_code=401,
-                detail="Adresse e-mail ou mot de passe incorrect.",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
-        user = user_repo.to_public(user_row)
-        token, expires_in = create_access_token(user, settings)
-        return AuthResponse(access_token=token, expires_in=expires_in, user=user)
+                status_code=exc.status_code, detail=exc.detail, headers=headers
+            ) from exc
+        except ServiceCircuitOpenError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except InterServiceError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @application.get("/api/auth/me", response_model=UserPublic)
     def get_me(current_user: UserPublic = Depends(require_current_user)) -> UserPublic:
-        """Retourne le profil de l'utilisateur authentifié via son JWT."""
+        """Retourne le profil de l'utilisateur authentifié via son jeton Bearer."""
         return current_user
 
     @application.get("/api/config", response_model=ConfigStatusResponse)
@@ -347,9 +358,11 @@ def create_gestion_app(
         _: UserPublic = Depends(require_current_user),
         settings: Settings = Depends(settings_provider),
     ) -> dict[str, object]:
-        """Expose l'état en direct des microservices, du DNS interne et des circuit breakers."""
+        """Expose l'état en direct des 4 microservices, du DNS interne et des circuit breakers."""
+        auth_health = await svc_auth.check_health("/auth/health")
         collecte_health = await svc_collecte.check_health("/collecte/health")
         analyse_health = await svc_analyse.check_health("/analyse/health")
+        update_circuit_breaker_metric("auth", str(auth_health.get("circuit_breaker", "closed")))
         update_circuit_breaker_metric("collecte", str(collecte_health.get("circuit_breaker", "closed")))
         update_circuit_breaker_metric("analyse", str(analyse_health.get("circuit_breaker", "closed")))
         update_db_counts(article_repo.count(), summary_repo.count())
@@ -367,6 +380,7 @@ def create_gestion_app(
                     "circuit_breaker": "n/a",
                     "fail_counter": 0,
                 },
+                auth_health,
                 collecte_health,
                 analyse_health,
             ],

@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     # Stockage
     database_url: str = "sqlite:///./data/veille.db"
+    auth_database_url: str = "sqlite:///./data/auth.db"
     chroma_persist_dir: str = "./data/chroma"
 
     # LLM (utilisé à partir de la Phase 2)
@@ -42,6 +43,7 @@ class Settings(BaseSettings):
 
     # --- Microservices (DNS interne Docker Compose + Circuit Breaker aiobreaker) ---
     instance_name: str = ""
+    auth_service_url: str = "http://auth:8003"
     collecte_service_url: str = "http://collecte:8001"
     analyse_service_url: str = "http://analyse:8002"
     inter_service_timeout_seconds: float = 45.0
@@ -62,10 +64,11 @@ class Settings(BaseSettings):
 
     def ensure_data_dirs(self) -> None:
         """Crée les répertoires locaux nécessaires pour SQLite et ChromaDB."""
-        if self.database_url.startswith("sqlite:///"):
-            db_path = Path(self.database_url.replace("sqlite:///", "", 1))
-            if db_path.parent and str(db_path.parent) not in ("", "."):
-                db_path.parent.mkdir(parents=True, exist_ok=True)
+        for db_url in (self.database_url, self.auth_database_url):
+            if db_url.startswith("sqlite:///") and db_url != "sqlite:///:memory:":
+                db_path = Path(db_url.replace("sqlite:///", "", 1))
+                if db_path.parent and str(db_path.parent) not in ("", "."):
+                    db_path.parent.mkdir(parents=True, exist_ok=True)
         Path(self.chroma_persist_dir).mkdir(parents=True, exist_ok=True)
 
 

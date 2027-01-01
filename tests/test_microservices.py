@@ -135,6 +135,8 @@ def test_microservices_end_to_end_via_httpx_async_client(tmp_path: Path) -> None
     assert status_resp.status_code == 200
     assert status_resp.headers["X-Service-Instance"] == "gestion-1"
     services = {s["service"]: s for s in status_resp.json()["services"]}
+    assert services["auth"]["status"] == "online"
+    assert services["auth"]["circuit_breaker"] == "closed"
     assert services["collecte"]["status"] == "online"
     assert services["collecte"]["instance"] == "collecte-replica-1"
     assert services["analyse"]["status"] == "online"

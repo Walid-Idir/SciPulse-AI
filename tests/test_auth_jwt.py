@@ -1,10 +1,13 @@
 """Tests unitaires et d'intégration pour l'authentification JWT + bcrypt."""
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.microservices.auth.main import create_auth_app
 from app.microservices.gestion.main import create_gestion_app
+from app.microservices.http_client import ResilientServiceClient
 from app.models.schemas import UserPublic
 from app.services.auth import (
     AuthError,
@@ -128,3 +131,60 @@ def test_register_login_duplicate_and_me_flow() -> None:
     articles = client.get("/api/articles", headers={"Authorization": f"Bearer {token}"})
     assert articles.status_code == 200
     assert articles.json()["total_db"] == 0
+
+
+def test_standalone_auth_microservice_and_stateless_gestion_validation() -> None:
+    """Vérifie le microservice `auth` autonome (:8003) et la validation stateless par `gestion`."""
+    secret = "shared-microservice-jwt-secret-key-at-least-32-bytes"
+    auth_settings = Settings(
+        auth_database_url="sqlite:///:memory:",
+        jwt_secret_key=secret,
+        jwt_algorithm="HS256",
+        instance_name="auth-standalone-1",
+    )
+    auth_app = create_auth_app(settings_provider=lambda: auth_settings)
+    auth_client_http = TestClient(auth_app)
+
+    # 1. Health & /metrics sur le microservice `auth`
+    health = auth_client_http.get("/auth/health")
+    assert health.status_code == 200
+    assert health.json()["service"] == "auth"
+    assert health.headers["X-Service-Instance"] == "auth-standalone-1"
+
+    # 2. Inscription directement auprès du microservice `auth`
+    reg = auth_client_http.post(
+        "/api/auth/register",
+        json={"email": "service@scipulse.ai", "full_name": "Service User", "password": "password123"},
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+
+    # 3. Introspection /internal/verify sur le microservice `auth`
+    verify_resp = auth_client_http.post("/internal/verify", json={"token": token})
+    assert verify_resp.status_code == 200
+    assert verify_resp.json()["valid"] is True
+    assert verify_resp.json()["user"]["email"] == "service@scipulse.ai"
+
+    # 4. `gestion` (avec une base SQLite totalement séparée) accepte le JWT stateless
+    gestion_settings = Settings(
+        database_url="sqlite:///:memory:",
+        jwt_secret_key=secret,
+        jwt_algorithm="HS256",
+    )
+    gestion_app = create_gestion_app(
+        settings_provider=lambda: gestion_settings,
+        auth_client=ResilientServiceClient(
+            service_name="auth",
+            base_url="http://auth:8003",
+            transport=httpx.ASGITransport(app=auth_app),
+        ),
+    )
+    gestion_client = TestClient(gestion_app)
+    res = gestion_client.get("/api/articles", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 200
+
+    # 5. Prometheus /metrics exposé par `auth`
+    metrics = auth_client_http.get("/metrics")
+    assert metrics.status_code == 200
+    assert 'service="auth"' in metrics.text
+    assert "scipulse_auth_events_total" in metrics.text

@@ -31,8 +31,8 @@
             "mode": "absolute",
             "steps": [
               { "color": "red", "value": null },
-              { "color": "yellow", "value": 2 },
-              { "color": "green", "value": 3 }
+              { "color": "yellow", "value": 3 },
+              { "color": "green", "value": 4 }
             ]
           }
         }

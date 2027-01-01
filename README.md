@@ -7,7 +7,7 @@ Application Python / Next.js de veille scientifique structurée en **microservic
 - **Résumés structurés par LLM + cache SQLite** : abstraction multi-provider (Gemini, OpenAI, Anthropic, Ollama) + prompts séparés.
 - **Embeddings & Clustering thématique** : `sentence-transformers` (MiniLM multilingue) → **ChromaDB** → **KMeans** (score de Silhouette) + synthèses fusionnées.
 - **Analyse de tendances & RAG prédictif sourcé** : statistiques quantitatives par année (émergent / stable / en déclin), prédictions à 1–3 ans avec filtrage anti-hallucination des citations `[id]`, export **Markdown** et **PDF**.
-- **Microservices, MLOps & Observabilité** : 3 services FastAPI (`gestion`, `collecte` x2, `analyse`), **Traefik v3**, **MLflow Tracking** (`:5000`), **Prometheus** (`:9090`) et **Grafana** (`:3001`).
+- **Microservices, MLOps & Observabilité** : 4 services FastAPI (`gestion`, `auth`, `collecte` x2, `analyse`), **Traefik v3**, **MLflow Tracking** (`:5000`), **Prometheus** (`:9090`) et **Grafana** (`:3001`).
 
 ---
 
@@ -162,7 +162,7 @@ sequenceDiagram
 | **Load Balancing (multi-instances)** | `collecte` déployé avec `deploy.replicas: 2` derrière Traefik + en-tête `X-Service-Instance` |
 | **Client HTTP asynchrone** | `httpx.AsyncClient` dans [app/microservices/http_client.py](app/microservices/http_client.py) |
 | **Circuit Breaker & Timeouts** | `aiobreaker.CircuitBreaker` + `httpx.Timeout` dans [app/microservices/http_client.py](app/microservices/http_client.py) |
-| **Authentification stateless** | Hachage `bcrypt` + jetons **Bearer JWT** (`PyJWT`) dans [app/services/auth.py](app/services/auth.py) |
+| **Authentification (Microservice `auth`)** | Microservice dédié `:8003` ([app/microservices/auth/main.py](app/microservices/auth/main.py)), base isolée `data/auth.db`, `bcrypt` + **JWT** (`PyJWT`), routé par Traefik (`/api/auth`) |
 | **Configuration externalisée** | Variables d'environnement injectées au démarrage via `pydantic-settings` ([app/config.py](app/config.py)) |
 | **Suivi d'expériences (MLOps)** | **MLflow Tracking** ([app/services/mlflow_tracker.py](app/services/mlflow_tracker.py)) — runs Clustering & RAG sur `:5000` |
 | **Observabilité & Monitoring** | **Prometheus** (`:9090`) + **Grafana** (`:3001`) + endpoints `/metrics` ([app/services/metrics.py](app/services/metrics.py)) |

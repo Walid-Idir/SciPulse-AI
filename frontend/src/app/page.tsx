@@ -988,7 +988,7 @@ export default function DashboardPage() {
                     DNS interne Docker
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-400">
-                    gestion → collecte & analyse par nom
+                    gestion → auth, collecte &amp; analyse par nom
                   </p>
                 </div>
                 <div className="rounded-xl border border-white/[0.08] bg-[#111114] p-4">
@@ -1017,7 +1017,7 @@ export default function DashboardPage() {
 
               {/* Cartes des microservices */}
               {msStatus ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                   {msStatus.services.map((svc) => {
                     const isOnline = svc.status === "online";
                     const breakerOpen = svc.circuit_breaker.includes("open");

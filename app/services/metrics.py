@@ -107,6 +107,12 @@ CIRCUIT_BREAKER_STATE = Gauge(
     labelnames=("target_service",),
 )
 
+AUTH_EVENTS_TOTAL = Counter(
+    "scipulse_auth_events_total",
+    "Événements d'authentification traités par le microservice auth.",
+    labelnames=("event", "status"),  # register | login | verify
+)
+
 
 def _extract_route_template(request: Request) -> str:
     """Résout le gabarit de route FastAPI pour éviter l'explosion de cardinalité."""
@@ -215,3 +221,8 @@ def update_circuit_breaker_metric(target_service: str, state: str) -> None:
     else:
         value = 0
     CIRCUIT_BREAKER_STATE.labels(target_service=target_service).set(value)
+
+
+def record_auth_event(event: str, status: str) -> None:
+    """Enregistre un événement du microservice `auth` (`register`, `login`, `verify`)."""
+    AUTH_EVENTS_TOTAL.labels(event=event, status=status).inc()

@@ -20,6 +20,15 @@ class InterServiceError(Exception):
     """Erreur levée lors d'un échec de communication avec un microservice distant."""
 
 
+class InterServiceClientError(InterServiceError):
+    """Erreur métier HTTP 4xx renvoyée par un microservice (ne déclenche pas le circuit breaker)."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.detail = detail
+
+
 class ServiceCircuitOpenError(InterServiceError):
     """Erreur levée lorsque le circuit breaker est ouvert suite à des échecs répétés."""
 
@@ -44,6 +53,7 @@ class ResilientServiceClient:
         self.breaker = CircuitBreaker(
             fail_max=fail_max,
             timeout_duration=timedelta(seconds=reset_timeout_seconds),
+            exclude=[InterServiceClientError],
             name=f"breaker-{service_name}",
         )
 
@@ -74,12 +84,23 @@ class ResilientServiceClient:
                 transport=self._transport,
             ) as client:
                 response = await client.post(url, json=payload)
+                if 400 <= response.status_code < 500:
+                    detail = response.text[:300]
+                    try:
+                        body = response.json()
+                        if isinstance(body, dict) and "detail" in body:
+                            detail = str(body["detail"])
+                    except Exception:
+                        pass
+                    raise InterServiceClientError(response.status_code, detail)
                 response.raise_for_status()
                 instance_id = response.headers.get("X-Service-Instance")
                 return response.json(), instance_id
 
         try:
             return await self.breaker.call_async(_do_call)
+        except InterServiceClientError:
+            raise
         except CircuitBreakerError as exc:
             logger.warning(
                 "[%s] Circuit breaker OUVERT — appel bloqué vers %s",

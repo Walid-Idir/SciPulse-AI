@@ -37,6 +37,7 @@ services:
     environment:
       DATABASE_URL: sqlite:///./data/veille.db
       # Résolution par le DNS interne de Docker Compose (nom de service)
+      AUTH_SERVICE_URL: http://auth:8003
       COLLECTE_SERVICE_URL: http://collecte:8001
       ANALYSE_SERVICE_URL: http://analyse:8002
       INTER_SERVICE_TIMEOUT_SECONDS: "45"
@@ -45,6 +46,7 @@ services:
     volumes:
       - ./data:/app/data
     depends_on:
+      - auth
       - collecte
       - analyse
     labels:
@@ -57,6 +59,33 @@ services:
       - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=120"
       - "traefik.http.routers.gestion.middlewares=api-ratelimit"
       - "traefik.http.services.gestion.loadbalancer.server.port=8000"
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 2b. Microservice Auth (Comptes bcrypt + Émission & Validation JWT, port 8003)
+  # ---------------------------------------------------------------------------
+  auth:
+    image: scipulse-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: uvicorn app.microservices.auth.main:app --host 0.0.0.0 --port 8003
+    env_file:
+      - .env
+    environment:
+      AUTH_DATABASE_URL: sqlite:///./data/auth.db
+    volumes:
+      - ./data:/app/data
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/api/auth`) || PathPrefix(`/auth`)"
+      - "traefik.http.routers.auth.entrypoints=web"
+      - "traefik.http.routers.auth.priority=30"
+      - "traefik.http.routers.auth.middlewares=api-ratelimit"
+      - "traefik.http.services.auth.loadbalancer.server.port=8003"
+      - "traefik.http.services.auth.loadbalancer.healthcheck.path=/auth/health"
+      - "traefik.http.services.auth.loadbalancer.healthcheck.interval=15s"
     networks:
       - scipulse-net
 
@@ -141,6 +170,7 @@ services:
       - prometheus_data:/prometheus
     depends_on:
       - gestion
+      - auth
       - collecte
       - analyse
       - traefik

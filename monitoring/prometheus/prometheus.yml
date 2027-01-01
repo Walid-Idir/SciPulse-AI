@@ -14,6 +14,13 @@ scrape_configs:
         labels:
           service: "gestion"
 
+  - job_name: "scipulse-auth"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["auth:8003"]
+        labels:
+          service: "auth"
+
   - job_name: "scipulse-collecte"
     metrics_path: /metrics
     static_configs:
