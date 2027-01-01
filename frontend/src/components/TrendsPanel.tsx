@@ -295,11 +295,11 @@ export function TrendsPanel({
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-emerald-400" />
               <h3 className="text-sm font-semibold text-zinc-100">
-                Analyse quantitative & Prédictions RAG sourcées (1–3 ans)
+                Analyse quantitative &amp; Prédictions sourcées (1–3 ans)
               </h3>
             </div>
             <p className="text-xs text-zinc-400">
-              Combine statistiques de croissance, synthèses de clusters et passages ChromaDB avec vérification anti-hallucination des citations <code className="font-mono text-emerald-300">[id]</code>.
+              Combine évolution annuelle, synthèses thématiques et vérification automatique des sources citées.
             </p>
           </div>
 
@@ -375,16 +375,16 @@ export function TrendsPanel({
               <Sparkles className="h-3.5 w-3.5" />
             )}
             {analyzing
-              ? "Analyse RAG en cours..."
+              ? "Analyse en cours..."
               : selectedArticleIds.length > 0
                 ? `Prédire sur ${selectedArticleIds.length} article(s)`
-                : "Prédire les tendances (RAG)"}
+                : "Prédire les tendances"}
           </button>
         </div>
 
         {!hasClusters && selectedArticleIds.length === 0 && (
           <p className="text-xs text-amber-300/90">
-            Lance d&apos;abord le clustering dans l&apos;onglet <strong>Thèmes &amp; ChromaDB</strong> (ou sélectionne des articles) pour activer l&apos;analyse de tendances.
+            Lance d&apos;abord l&apos;analyse dans l&apos;onglet <strong>Thèmes</strong> (ou sélectionne des articles) pour activer la prédiction des tendances.
           </p>
         )}
       </div>
@@ -396,7 +396,7 @@ export function TrendsPanel({
             Aucun rapport prédictif généré
           </p>
           <p className="mx-auto mt-1.5 max-w-md text-xs text-zinc-400">
-            Clique sur « Prédire les tendances (RAG) » pour calculer les taux de croissance par thème et générer les prédictions argumentées à 1–3 ans avec citations vérifiées.
+            Clique sur « Prédire les tendances » pour calculer les taux de croissance par thème et générer les prédictions argumentées à 1–3 ans avec sources vérifiées.
           </p>
         </div>
       ) : (
@@ -494,7 +494,7 @@ export function TrendsPanel({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-emerald-400" />
                 <h4 className="text-sm font-semibold text-emerald-200">
-                  Synthèse exécutive (RAG)
+                  Synthèse exécutive
                 </h4>
               </div>
               <div className="flex flex-wrap items-center gap-2">

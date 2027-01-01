@@ -5,7 +5,6 @@ import {
   BarChart3,
   ChevronDown,
   ChevronUp,
-  Cpu,
   Database,
   FileText,
   Layers,
@@ -179,29 +178,23 @@ export function ThemesPanel({
 
   return (
     <div className="space-y-5">
-      {/* Barre de contrôle Embeddings + ChromaDB + Clustering */}
+      {/* Barre de contrôle analyse thématique */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-[#111114] p-5">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 text-indigo-400" />
             <h3 className="text-sm font-semibold text-zinc-100">
-              Embeddings, ChromaDB & Clustering thématique
+              Analyse thématique &amp; Synthèses
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
             <span className="inline-flex items-center gap-1.5">
               <Database className="h-3.5 w-3.5 text-sky-400" />
-              ChromaDB :{" "}
+              Index sémantique :{" "}
               <strong className="font-mono text-zinc-200">
                 {clusteringResult?.total_vecteurs_indexes ?? 0}
               </strong>{" "}
-              vecteurs
-            </span>
-            <span>·</span>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
-              <Cpu className="h-3.5 w-3.5 text-violet-400" />
-              {clusteringResult?.embedding_model ||
-                "paraphrase-multilingual-MiniLM-L12-v2"}
+              article(s) indexé(s)
             </span>
           </div>
           {selectedArticleIds.length > 0 && (
@@ -227,7 +220,7 @@ export function ThemesPanel({
             disabled={analyzing}
             className="rounded-xl border border-white/[0.1] bg-[#16161b] px-3 py-2 text-xs text-zinc-200 outline-none focus:border-indigo-500/70"
           >
-            <option value="auto">Nb de thèmes : Auto (Silhouette)</option>
+            <option value="auto">Nb de thèmes : Automatique</option>
             <option value="2">2 thèmes</option>
             <option value="3">3 thèmes</option>
             <option value="4">4 thèmes</option>
@@ -247,13 +240,13 @@ export function ThemesPanel({
               <Sparkles className="h-3.5 w-3.5" />
             )}
             {analyzing
-              ? "Indexation & Clustering..."
-              : "Indexer ChromaDB + Clusteriser"}
+              ? "Analyse thématique..."
+              : "Analyser les thèmes"}
           </button>
         </div>
       </div>
 
-      {/* Recherche sémantique dans ChromaDB */}
+      {/* Recherche sémantique */}
       {(clusteringResult?.total_vecteurs_indexes ?? 0) > 0 && (
         <div className="rounded-2xl border border-white/[0.08] bg-[#111114] p-4 space-y-3">
           <form onSubmit={handleSemanticSearch} className="flex flex-wrap gap-2">
@@ -263,7 +256,7 @@ export function ThemesPanel({
                 type="text"
                 value={semanticQuery}
                 onChange={(e) => setSemanticQuery(e.target.value)}
-                placeholder="Recherche sémantique dans ChromaDB (ex. mémoire agentique, sécurité des agents...)"
+                placeholder="Recherche sémantique dans le corpus (ex. mémoire, sécurité, évaluation...)"
                 className="w-full rounded-xl border border-white/[0.08] bg-white/[0.03] py-2 pl-9 pr-3 text-xs text-zinc-100 placeholder-zinc-500 outline-none focus:border-indigo-500/60"
               />
             </div>
@@ -277,7 +270,7 @@ export function ThemesPanel({
               ) : (
                 <Search className="h-3.5 w-3.5" />
               )}
-              Rechercher (Cosinus)
+              Rechercher
             </button>
           </form>
 
@@ -289,7 +282,7 @@ export function ThemesPanel({
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between">
                 <p className="text-[11px] font-medium text-zinc-400">
-                  Top {semanticHits.length} résultats vectoriels ChromaDB :
+                  Top {semanticHits.length} résultats pertinents :
                 </p>
                 <button
                   type="button"
@@ -334,7 +327,7 @@ export function ThemesPanel({
             Aucun thème calculé pour le moment
           </p>
           <p className="mx-auto mt-1.5 max-w-md text-xs text-zinc-400">
-            Clique sur « Indexer ChromaDB + Clusteriser » pour calculer les embeddings de tes résumés, regrouper les articles par thème (KMeans) et générer les synthèses fusionnées via le LLM.
+            Clique sur « Analyser les thèmes » pour regrouper automatiquement les articles par sujet et générer leurs synthèses fusionnées.
           </p>
         </div>
       ) : (
@@ -375,7 +368,7 @@ export function ThemesPanel({
                         <span
                           className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ring-1 ring-inset ${accent.badge}`}
                         >
-                          Thème #{cluster.cluster_id + 1} · {cluster.methode_clustering}
+                          Thème #{cluster.cluster_id + 1}
                         </span>
                         <span className="font-mono text-[11px] text-zinc-500">
                           {sharePct}% du corpus

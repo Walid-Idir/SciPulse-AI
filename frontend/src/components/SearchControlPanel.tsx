@@ -86,17 +86,17 @@ export function SearchControlPanel({
           <div className="flex items-center justify-between text-[11px]">
             <span className="flex items-center gap-1.5 font-medium text-zinc-300">
               <Cpu className="h-3.5 w-3.5 text-indigo-400" />
-              Moteur LLM
+              Moteur d&apos;analyse
             </span>
             {apiOnline ? (
               <span className="inline-flex items-center gap-1 text-emerald-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                API connectée
+                En ligne
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-rose-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
-                API hors ligne
+                Hors ligne
               </span>
             )}
           </div>

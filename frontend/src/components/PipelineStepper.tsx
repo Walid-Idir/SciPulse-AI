@@ -32,8 +32,8 @@ export function PipelineStepper({
   const steps = [
     {
       id: 1,
-      title: "Collecte APIs",
-      subtitle: "arXiv & OpenAlex",
+      title: "Collecte scientifique",
+      subtitle: "Sources académiques",
       icon: Radar,
       status:
         stage === "collecting"
@@ -44,7 +44,7 @@ export function PipelineStepper({
     },
     {
       id: 2,
-      title: "SQLite & Dédoublonnage",
+      title: "Indexation & Dédoublonnage",
       subtitle: totalArticles > 0 ? `${totalArticles} articles uniques` : "DOI & titre normalisé",
       icon: Database,
       status:
@@ -56,11 +56,11 @@ export function PipelineStepper({
     },
     {
       id: 3,
-      title: "Résumés structurés LLM",
+      title: "Résumés structurés",
       subtitle:
         totalSummaries > 0
-          ? `${totalSummaries} en cache SQLite`
-          : "JSON 6 champs + cache",
+          ? `${totalSummaries} résumés prêts`
+          : "Synthèse en 6 axes",
       icon: Sparkles,
       status:
         stage === "summarizing"
@@ -71,11 +71,11 @@ export function PipelineStepper({
     },
     {
       id: 4,
-      title: "ChromaDB & Thèmes",
+      title: "Thèmes & Tendances",
       subtitle:
         totalThemes > 0
           ? `${totalThemes} thème(s) détecté(s)`
-          : "Embeddings + KMeans + LLM",
+          : "Regroupement thématique",
       icon: TrendingUp,
       status:
         stage === "clustering"

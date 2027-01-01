@@ -124,7 +124,7 @@ export function ArticleDetailDrawer({
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-indigo-400" />
                 <h3 className="text-sm font-semibold text-zinc-100">
-                  Résumé structuré par LLM
+                  Résumé structuré
                 </h3>
               </div>
 
@@ -152,7 +152,7 @@ export function ArticleDetailDrawer({
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  Générer avec le LLM
+                  Générer le résumé
                 </button>
               )}
             </div>
@@ -226,7 +226,7 @@ export function ArticleDetailDrawer({
                     ))}
                   </div>
                   <span className="text-[11px] font-mono text-zinc-500">
-                    {summary.llm_provider}/{summary.llm_model} · cache SQLite
+                    Enregistré en cache
                   </span>
                 </div>
               </div>
@@ -237,7 +237,7 @@ export function ArticleDetailDrawer({
                   Aucun résumé généré pour cet article
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Clique sur « Générer avec le LLM » pour extraire le JSON structuré et le mettre en cache dans SQLite.
+                  Clique sur « Générer le résumé » pour extraire les points clés structurés de cet article.
                 </p>
               </div>
             )}

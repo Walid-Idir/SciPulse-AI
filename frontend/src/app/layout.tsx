@@ -15,7 +15,7 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "SciPulse AI — Veille Scientifique & Prédiction de Tendances",
   description:
-    "Plateforme de veille scientifique multi-sources, résumés structurés par LLM, clustering thématique et prédiction de tendances RAG.",
+    "Plateforme de veille scientifique multi-sources, synthèses automatisées, analyse thématique et prédiction de tendances.",
 };
 
 export default function RootLayout({

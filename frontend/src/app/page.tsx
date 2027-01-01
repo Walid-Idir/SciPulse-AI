@@ -158,7 +158,7 @@ export default function DashboardPage() {
       setApiOnline(false);
       setBanner({
         kind: "error",
-        title: "Impossible de joindre le backend FastAPI",
+        title: "Impossible de joindre le serveur",
         detail: err instanceof Error ? err.message : undefined,
       });
     } finally {
@@ -240,7 +240,7 @@ export default function DashboardPage() {
       const errEntries = Object.entries(res.erreurs_par_article);
       setBanner({
         kind: errEntries.length > 0 ? "warning" : "success",
-        title: `Résumés terminés : ${res.total_generated} générés par LLM · ${res.total_from_cache} servis depuis le cache SQLite`,
+        title: `Résumés terminés : ${res.total_generated} générés · ${res.total_from_cache} récupérés du cache`,
         detail:
           errEntries.length > 0
             ? `${errEntries.length} article(s) en erreur : ${errEntries[0][1]}`
@@ -276,13 +276,13 @@ export default function DashboardPage() {
       setStage("done");
       setBanner({
         kind: "success",
-        title: `Clustering terminé : ${res.clusters.length} thème(s) détecté(s) sur ${res.total_articles_clusterises} articles (${res.total_vecteurs_indexes} vecteurs dans ChromaDB).`,
+        title: `Analyse thématique terminée : ${res.clusters.length} thème(s) détecté(s) sur ${res.total_articles_clusterises} articles.`,
       });
     } catch (err) {
       setStage("idle");
       setBanner({
         kind: "error",
-        title: "Erreur lors de l'indexation ChromaDB / Clustering",
+        title: "Erreur lors de l'analyse thématique",
         detail: err instanceof Error ? err.message : String(err),
       });
     }
@@ -302,12 +302,12 @@ export default function DashboardPage() {
       setTrendReport(res);
       setBanner({
         kind: "success",
-        title: `Rapport RAG généré (${res.predictions.length} prédictions · ${res.citations_verifiees.length} citations vérifiées).`,
+        title: `Rapport de tendances généré (${res.predictions.length} prédictions · ${res.citations_verifiees.length} sources vérifiées).`,
       });
     } catch (err) {
       setBanner({
         kind: "error",
-        title: "Erreur lors de l'analyse RAG prédictive",
+        title: "Erreur lors de l'analyse prédictive",
         detail: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -356,8 +356,8 @@ export default function DashboardPage() {
       setBanner({
         kind: "success",
         title: res.from_cache
-          ? `Résumé récupéré depuis le cache SQLite (${articleId})`
-          : `Résumé généré et mis en cache par ${res.summary.llm_model} (${articleId})`,
+          ? `Résumé récupéré du cache (${articleId})`
+          : `Résumé généré et enregistré (${articleId})`,
       });
     } catch (err) {
       setBanner({
@@ -470,7 +470,7 @@ export default function DashboardPage() {
                 Tableau de bord de veille scientifique
               </h2>
               <p className="mt-0.5 text-sm text-zinc-400">
-                Collecte multi-sources dédoublonnée, stockage SQLite et résumés structurés par LLM.
+                Collecte multi-sources dédoublonnée, bibliothèque centralisée et résumés structurés.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -583,7 +583,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-white/[0.08] bg-[#111114] p-4">
               <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Articles SQLite</span>
+                <span>Articles collectés</span>
                 <Database className="h-4 w-4 text-sky-400" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-zinc-50">
@@ -609,7 +609,7 @@ export default function DashboardPage() {
 
             <div className="rounded-2xl border border-white/[0.08] bg-[#111114] p-4">
               <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span>Couverture LLM</span>
+                <span>Taux de synthèse</span>
                 <FileText className="h-4 w-4 text-emerald-400" />
               </div>
               <p className="mt-2 font-mono text-2xl font-bold text-zinc-50">
@@ -641,16 +641,16 @@ export default function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-3">
             {[
               { id: "articles", label: "Articles & Résumés", icon: FileText, count: filteredItems.length },
-              { id: "database", label: "Base SQLite", icon: Database, count: totalDb },
+              { id: "database", label: "Bibliothèque", icon: Database, count: totalDb },
               {
                 id: "themes",
-                label: "Thèmes & ChromaDB",
+                label: "Thèmes",
                 icon: Layers,
                 count: clusteringResult ? clusteringResult.clusters.length : null,
               },
               {
                 id: "trends",
-                label: "Tendances & RAG",
+                label: "Tendances",
                 icon: TrendingUp,
                 count: trendReport ? trendReport.predictions.length : null,
               },
@@ -745,7 +745,7 @@ export default function DashboardPage() {
               {loadingList ? (
                 <div className="flex items-center justify-center rounded-2xl border border-white/[0.08] bg-[#111114] py-16 text-sm text-zinc-400">
                   <Loader2 className="mr-2 h-4 w-4 animate-spin text-indigo-400" />
-                  Chargement des articles depuis SQLite...
+                  Chargement des articles...
                 </div>
               ) : filteredItems.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#111114] px-6 py-16 text-center">
@@ -943,7 +943,7 @@ export default function DashboardPage() {
                   <div className="flex items-center gap-2">
                     <Database className="h-4 w-4 text-sky-400" />
                     <h3 className="text-sm font-semibold text-zinc-100">
-                      Table <code className="font-mono text-sky-300">articles</code>
+                      Articles enregistrés
                     </h3>
                   </div>
                   <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-zinc-300">
@@ -954,12 +954,12 @@ export default function DashboardPage() {
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-white/[0.08] bg-white/[0.02] font-mono text-[11px] uppercase text-zinc-400">
                       <tr>
-                        <th className="px-4 py-2.5">id</th>
-                        <th className="px-4 py-2.5">source</th>
-                        <th className="px-4 py-2.5">type</th>
-                        <th className="px-4 py-2.5">annee</th>
-                        <th className="px-4 py-2.5">titre</th>
-                        <th className="px-4 py-2.5">doi</th>
+                        <th className="px-4 py-2.5">Identifiant</th>
+                        <th className="px-4 py-2.5">Source</th>
+                        <th className="px-4 py-2.5">Type</th>
+                        <th className="px-4 py-2.5">Année</th>
+                        <th className="px-4 py-2.5">Titre</th>
+                        <th className="px-4 py-2.5">DOI</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.05] text-zinc-300">
@@ -994,13 +994,13 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Table article_summaries */}
+              {/* Table des résumés */}
               <div className="rounded-2xl border border-white/[0.08] bg-[#111114] overflow-hidden">
                 <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-indigo-400" />
                     <h3 className="text-sm font-semibold text-zinc-100">
-                      Table <code className="font-mono text-indigo-300">article_summaries</code>
+                      Résumés enregistrés
                     </h3>
                   </div>
                   <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-zinc-300">
@@ -1011,11 +1011,9 @@ export default function DashboardPage() {
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-white/[0.08] bg-white/[0.02] font-mono text-[11px] uppercase text-zinc-400">
                       <tr>
-                        <th className="px-4 py-2.5">article_id</th>
-                        <th className="px-4 py-2.5">llm_provider</th>
-                        <th className="px-4 py-2.5">llm_model</th>
-                        <th className="px-4 py-2.5">contribution_principale</th>
-                        <th className="px-4 py-2.5">mots_cles</th>
+                        <th className="px-4 py-2.5">Identifiant</th>
+                        <th className="px-4 py-2.5">Contribution principale</th>
+                        <th className="px-4 py-2.5">Mots-clés</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.05] text-zinc-300">
@@ -1029,12 +1027,6 @@ export default function DashboardPage() {
                           >
                             <td className="whitespace-nowrap px-4 py-2.5 font-mono text-indigo-300">
                               {summary!.article_id}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 font-mono">
-                              {summary!.llm_provider}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-zinc-400">
-                              {summary!.llm_model}
                             </td>
                             <td className="max-w-md truncate px-4 py-2.5 text-zinc-100">
                               {summary!.contribution_principale}
