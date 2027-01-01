@@ -1,0 +1,31 @@
+# Configuration Prometheus pour le mode développement local Windows
+# (quand les microservices tournent dans .venv sur l'hôte et Prometheus dans Docker)
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "scipulse-gestion-local"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8010"]
+        labels:
+          service: "gestion"
+
+  - job_name: "scipulse-collecte-local"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8001"]
+        labels:
+          service: "collecte"
+
+  - job_name: "scipulse-analyse-local"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["host.docker.internal:8002"]
+        labels:
+          service: "analyse"

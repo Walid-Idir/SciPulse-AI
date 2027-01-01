@@ -1,0 +1,19 @@
+# Configuration statique de la passerelle HTTP Traefik v3
+api:
+  dashboard: true
+  insecure: true  # Dashboard accessible sur http://localhost:8090 pour la démo TP
+
+metrics:
+  prometheus:
+    addEntryPointsLabels: true
+    addServicesLabels: true
+
+entryPoints:
+  web:
+    address: ":80"
+
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: scipulse-net

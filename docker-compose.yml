@@ -1,0 +1,199 @@
+# =============================================================================
+# Architecture Microservices SciPulse AI
+# - Traefik v3 : Passerelle HTTP (:8080), Dashboard (:8090), Load Balancing, Rate Limiting
+# - DNS interne Docker Compose : `gestion` appelle `http://collecte:8001` et `http://analyse:8002`
+# - Load Balancing : `collecte` déployé en 2 instances derrière Traefik
+# - Résilience : `httpx.AsyncClient` + `aiobreaker` (Circuit Breaker + timeouts)
+# - Configuration externalisée : variables d'environnement + `pydantic-settings`
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1. Passerelle HTTP / API Gateway + Équilibrage de charge + Rate Limiting
+  # ---------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3
+    container_name: scipulse-traefik
+    ports:
+      - "8080:80"    # Point d'entrée unique de l'application (Frontend + APIs)
+      - "8090:8080"  # Dashboard Traefik (routage, instances, middlewares)
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 2. Microservice Gestion (Orchestrateur + SQLite + HTTPX + aiobreaker)
+  # ---------------------------------------------------------------------------
+  gestion:
+    image: scipulse-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: uvicorn app.microservices.gestion.main:app --host 0.0.0.0 --port 8000
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:///./data/veille.db
+      # Résolution par le DNS interne de Docker Compose (nom de service)
+      COLLECTE_SERVICE_URL: http://collecte:8001
+      ANALYSE_SERVICE_URL: http://analyse:8002
+      INTER_SERVICE_TIMEOUT_SECONDS: "45"
+      CIRCUIT_BREAKER_FAIL_MAX: "3"
+      CIRCUIT_BREAKER_RESET_SECONDS: "30"
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - collecte
+      - analyse
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.gestion.rule=PathPrefix(`/api`)"
+      - "traefik.http.routers.gestion.entrypoints=web"
+      - "traefik.http.routers.gestion.priority=20"
+      # Règle transversale de limitation de débit sur la passerelle Traefik
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.average=60"
+      - "traefik.http.middlewares.api-ratelimit.ratelimit.burst=120"
+      - "traefik.http.routers.gestion.middlewares=api-ratelimit"
+      - "traefik.http.services.gestion.loadbalancer.server.port=8000"
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 3. Microservice Collecte (arXiv & OpenAlex) — 2 INSTANCES (Load Balancing)
+  # ---------------------------------------------------------------------------
+  collecte:
+    image: scipulse-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: uvicorn app.microservices.collecte.main:app --host 0.0.0.0 --port 8001
+    env_file:
+      - .env
+    deploy:
+      replicas: 2
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.collecte.rule=PathPrefix(`/collecte`)"
+      - "traefik.http.routers.collecte.entrypoints=web"
+      - "traefik.http.routers.collecte.priority=20"
+      - "traefik.http.routers.collecte.middlewares=api-ratelimit"
+      - "traefik.http.services.collecte.loadbalancer.server.port=8001"
+      - "traefik.http.services.collecte.loadbalancer.healthcheck.path=/collecte/health"
+      - "traefik.http.services.collecte.loadbalancer.healthcheck.interval=15s"
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 4. Microservice Analyse (Inférence LLM Gemini / OpenAI / Anthropic / Ollama)
+  # ---------------------------------------------------------------------------
+  analyse:
+    image: scipulse-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: uvicorn app.microservices.analyse.main:app --host 0.0.0.0 --port 8002
+    env_file:
+      - .env
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.analyse.rule=PathPrefix(`/analyse`)"
+      - "traefik.http.routers.analyse.entrypoints=web"
+      - "traefik.http.routers.analyse.priority=20"
+      - "traefik.http.routers.analyse.middlewares=api-ratelimit"
+      - "traefik.http.services.analyse.loadbalancer.server.port=8002"
+      - "traefik.http.services.analyse.loadbalancer.healthcheck.path=/analyse/health"
+      - "traefik.http.services.analyse.loadbalancer.healthcheck.interval=15s"
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 5. MLflow Tracking UI (Suivi des expériences Clustering & RAG sur :5000)
+  # ---------------------------------------------------------------------------
+  mlflow:
+    image: scipulse-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: mlflow ui --backend-store-uri sqlite:///./data/mlflow.db --default-artifact-root ./data/mlruns --host 0.0.0.0 --port 5000 --workers 1
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 6. Prometheus — Collecte des métriques (/metrics) sur tous les services (:9090)
+  # ---------------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: scipulse-prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - gestion
+      - collecte
+      - analyse
+      - traefik
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 7. Grafana — Tableaux de bord d'observabilité auto-provisionnés (:3001)
+  # ---------------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: scipulse-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/scipulse_overview.json
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - scipulse-net
+
+  # ---------------------------------------------------------------------------
+  # 8. Interface Web Pro Next.js (derrière Traefik sur http://localhost:8080)
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ""
+    depends_on:
+      - gestion
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      - "traefik.http.routers.frontend.priority=1"
+      - "traefik.http.services.frontend.loadbalancer.server.port=3000"
+    networks:
+      - scipulse-net
+
+volumes:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  scipulse-net:
+    name: scipulse-net
+    driver: bridge
