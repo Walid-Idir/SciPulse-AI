@@ -11,10 +11,8 @@ import {
   Layers,
   Loader2,
   LogOut,
-  Network,
   RefreshCw,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -30,8 +28,6 @@ import {
   fetchConfig,
   fetchCurrentUser,
   fetchLatestTrends,
-  fetchMicroservicesStatus,
-  fetchMlflowRuns,
   fetchThemes,
   getStoredToken,
   summarizeBatch,
@@ -42,8 +38,6 @@ import type {
   ArticleWithSummary,
   ClusteringResult,
   ConfigStatus,
-  MicroservicesStatusResponse,
-  MlflowRunsResponse,
   TrendReport,
   UserPublic,
 } from "@/lib/types";
@@ -58,7 +52,7 @@ import { ThemesPanel } from "@/components/ThemesPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { TrendsPanel } from "@/components/TrendsPanel";
 
-type ActiveTab = "articles" | "database" | "microservices" | "themes" | "trends";
+type ActiveTab = "articles" | "database" | "themes" | "trends";
 type SummaryFilter = "all" | "summarized" | "pending";
 
 interface FeedbackBanner {
@@ -75,8 +69,6 @@ export default function DashboardPage() {
   // Configuration & état API
   const [config, setConfig] = useState<ConfigStatus | null>(null);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
-  const [msStatus, setMsStatus] = useState<MicroservicesStatusResponse | null>(null);
-  const [mlflowRuns, setMlflowRuns] = useState<MlflowRunsResponse | null>(null);
   const [clusteringResult, setClusteringResult] = useState<ClusteringResult | null>(null);
   const [trendReport, setTrendReport] = useState<TrendReport | null>(null);
   const [analyzingTrends, setAnalyzingTrends] = useState(false);
@@ -151,12 +143,6 @@ export default function DashboardPage() {
       setItems(listResp.items);
       setTotalDb(listResp.total_db);
       setTotalSummaries(listResp.total_summaries);
-      fetchMicroservicesStatus()
-        .then(setMsStatus)
-        .catch(() => setMsStatus(null));
-      fetchMlflowRuns()
-        .then(setMlflowRuns)
-        .catch(() => setMlflowRuns(null));
       fetchThemes()
         .then(setClusteringResult)
         .catch(() => setClusteringResult(null));
@@ -285,7 +271,6 @@ export default function DashboardPage() {
       const res = await analyzeThemes(nClusters);
       setClusteringResult(res);
       setStage("done");
-      fetchMlflowRuns().then(setMlflowRuns).catch(() => {});
       setBanner({
         kind: "success",
         title: `Clustering terminé : ${res.clusters.length} thème(s) détecté(s) sur ${res.total_articles_clusterises} articles (${res.total_vecteurs_indexes} vecteurs dans ChromaDB).`,
@@ -306,7 +291,6 @@ export default function DashboardPage() {
     try {
       const res = await analyzeTrends({ domaine, question, top_k: 8 });
       setTrendReport(res);
-      fetchMlflowRuns().then(setMlflowRuns).catch(() => {});
       setBanner({
         kind: "success",
         title: `Rapport RAG généré (${res.predictions.length} prédictions · ${res.citations_verifiees.length} citations vérifiées).`,
@@ -620,12 +604,6 @@ export default function DashboardPage() {
             {[
               { id: "articles", label: "Articles & Résumés", icon: FileText, count: filteredItems.length },
               { id: "database", label: "Base SQLite", icon: Database, count: totalDb },
-              {
-                id: "microservices",
-                label: "Microservices",
-                icon: Network,
-                count: msStatus ? msStatus.services.length : null,
-              },
               {
                 id: "themes",
                 label: "Thèmes & ChromaDB",
@@ -961,256 +939,6 @@ export default function DashboardPage() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "microservices" && (
-            <div className="space-y-5">
-              {/* Résumé de la topologie */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                <div className="rounded-xl border border-white/[0.08] bg-[#111114] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Passerelle HTTP
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-zinc-100">
-                    Traefik v3
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    Routage, Load Balancing & Rate Limiting
-                  </p>
-                </div>
-                <div className="rounded-xl border border-white/[0.08] bg-[#111114] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Découverte DNS
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-zinc-100">
-                    DNS interne Docker
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    gestion → auth, collecte &amp; analyse par nom
-                  </p>
-                </div>
-                <div className="rounded-xl border border-white/[0.08] bg-[#111114] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Client & Résilience
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-zinc-100">
-                    HTTPX + aiobreaker
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    AsyncClient, timeouts & circuit breaker
-                  </p>
-                </div>
-                <div className="rounded-xl border border-white/[0.08] bg-[#111114] p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Configuration
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-zinc-100">
-                    pydantic-settings
-                  </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
-                    Externalisée par variables d&apos;env (.env)
-                  </p>
-                </div>
-              </div>
-
-              {/* Cartes des microservices */}
-              {msStatus ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                  {msStatus.services.map((svc) => {
-                    const isOnline = svc.status === "online";
-                    const breakerOpen = svc.circuit_breaker.includes("open");
-                    return (
-                      <div
-                        key={svc.service}
-                        className="rounded-2xl border border-white/[0.08] bg-[#111114] p-5 space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Network className="h-4 w-4 text-indigo-400" />
-                            <h3 className="text-sm font-semibold capitalize text-zinc-100">
-                              Service {svc.service}
-                            </h3>
-                          </div>
-                          <span
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              isOnline
-                                ? "bg-emerald-500/15 text-emerald-300"
-                                : "bg-rose-500/15 text-rose-300"
-                            }`}
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 rounded-full ${
-                                isOnline ? "bg-emerald-400" : "bg-rose-400"
-                              }`}
-                            />
-                            {isOnline ? "En ligne" : "Hors ligne"}
-                          </span>
-                        </div>
-
-                        <div className="space-y-1.5 text-xs">
-                          <div className="flex justify-between gap-2">
-                            <span className="text-zinc-500">Adresse DNS</span>
-                            <span className="font-mono text-zinc-300">{svc.url}</span>
-                          </div>
-                          <div className="flex justify-between gap-2">
-                            <span className="text-zinc-500">Instance</span>
-                            <span className="font-mono text-indigo-300">
-                              {svc.instance ?? "—"}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-2">
-                            <span className="text-zinc-500">Circuit Breaker</span>
-                            <span
-                              className={`inline-flex items-center gap-1 font-mono ${
-                                breakerOpen
-                                  ? "text-rose-300"
-                                  : "text-emerald-300"
-                              }`}
-                            >
-                              <ShieldCheck className="h-3.5 w-3.5" />
-                              {svc.circuit_breaker} ({svc.fail_counter} échec)
-                            </span>
-                          </div>
-                        </div>
-
-                        {svc.error && (
-                          <p className="rounded-lg bg-rose-500/10 p-2 font-mono text-[11px] text-rose-300">
-                            {svc.error}
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-dashed border-white/[0.1] bg-[#111114] p-8 text-center text-sm text-zinc-400">
-                  Lance l&apos;architecture microservices (`docker compose up --build` ou les 3 services Python) pour visualiser l&apos;état live des instances et des circuit breakers.
-                </div>
-              )}
-
-              {/* Section Observabilité Prometheus & Grafana */}
-              <div className="rounded-2xl border border-white/[0.08] bg-[#111114] p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="space-y-0.5">
-                    <h3 className="text-sm font-semibold text-zinc-100">
-                      Observabilité — Prometheus &amp; Grafana
-                    </h3>
-                    <p className="font-mono text-[11px] text-zinc-400">
-                      Scraping `/metrics` (HTTP, latence p95, cache LLM, Silhouette, citations RAG, circuit breakers)
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <a
-                      href="http://localhost:9090"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/25"
-                    >
-                      Prometheus (:9090)
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                    <a
-                      href="http://localhost:3001"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/25"
-                    >
-                      Grafana (:3001)
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
-                </div>
-              </div>
-
-              {/* Section MLflow Tracking */}
-              <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111114]">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
-                  <div className="space-y-0.5">
-                    <h3 className="text-sm font-semibold text-zinc-100">
-                      MLflow Tracking — Expériences Clustering &amp; RAG
-                    </h3>
-                    <p className="font-mono text-[11px] text-zinc-400">
-                      Expérience : {mlflowRuns?.experiment_name ?? "SciPulse-AI-Veille"} ·{" "}
-                      {mlflowRuns?.runs.length ?? 0} run(s) enregistré(s)
-                    </p>
-                  </div>
-                  <a
-                    href={mlflowRuns?.ui_url || "http://localhost:5000"}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/35 bg-indigo-500/15 px-3.5 py-2 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
-                  >
-                    Ouvrir MLflow UI (:5000)
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-
-                {!mlflowRuns || mlflowRuns.runs.length === 0 ? (
-                  <div className="px-5 py-8 text-center text-xs text-zinc-400">
-                    Aucun run MLflow enregistré pour l&apos;instant. Lance un Clustering ou une analyse RAG prédictive pour tracer automatiquement tes métriques et artefacts.
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-b border-white/[0.08] bg-white/[0.02] font-mono text-[11px] uppercase text-zinc-400">
-                        <tr>
-                          <th className="px-4 py-2.5">Run</th>
-                          <th className="px-4 py-2.5">Étape</th>
-                          <th className="px-4 py-2.5">Métriques clés</th>
-                          <th className="px-4 py-2.5">Durée</th>
-                          <th className="px-4 py-2.5">Statut</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/[0.05] text-zinc-300">
-                        {mlflowRuns.runs.map((run) => (
-                          <tr key={run.run_id} className="hover:bg-white/[0.02]">
-                            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-indigo-300">
-                              {run.run_name}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5">
-                              <span
-                                className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
-                                  run.stage === "rag_trends"
-                                    ? "bg-emerald-500/15 text-emerald-300"
-                                    : "bg-sky-500/15 text-sky-300"
-                                }`}
-                              >
-                                {run.stage}
-                              </span>
-                            </td>
-                            <td className="px-4 py-2.5 font-mono text-[11px] text-zinc-400">
-                              {run.stage === "clustering" ? (
-                                <>
-                                  k={run.metrics.nb_clusters ?? "—"} · articles=
-                                  {run.metrics.nb_articles_clusterises ?? "—"}
-                                  {run.metrics.silhouette_score !== undefined
-                                    ? ` · silhouette=${run.metrics.silhouette_score}`
-                                    : ""}
-                                </>
-                              ) : (
-                                <>
-                                  prédictions={run.metrics.nb_predictions ?? "—"} · citations=
-                                  {run.metrics.citations_verifiees ?? "—"} · fiabilité=
-                                  {run.metrics.taux_citations_valides_pct ?? 100}%
-                                </>
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-zinc-400">
-                              {run.metrics.duration_seconds !== undefined
-                                ? `${run.metrics.duration_seconds}s`
-                                : "—"}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 font-mono text-emerald-300">
-                              {run.status}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
               </div>
             </div>
           )}
